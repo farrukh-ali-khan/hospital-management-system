@@ -25,6 +25,7 @@ const emptyItem = () => ({ description: "", amount: "" });
 const InvoicesPage = () => {
   const { user } = useAuthStore();
   const isStaff = user.role === "ADMIN" || user.role === "RECEPTIONIST";
+  const isAdmin = user.role === "ADMIN";
 
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -114,6 +115,16 @@ const InvoicesPage = () => {
       setPaymentTarget(null);
       setPaymentMethod("");
       setPaidAmount("");
+      fetchInvoices();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
+
+  const handleDeleteInvoice = async (id) => {
+    if (!confirm("Delete this invoice? This cannot be undone.")) return;
+    try {
+      await api.delete(`/invoices/${id}`);
       fetchInvoices();
     } catch (err) {
       alert(getErrorMessage(err));
@@ -213,22 +224,33 @@ const InvoicesPage = () => {
                   </td>
                   {isStaff && (
                     <td className="px-4 py-3">
-                      <button
-                        onClick={() => {
-                          setPaymentTarget(inv.id);
-                          setPaymentStatus(inv.paymentStatus);
-                          setPaymentMethod(inv.paymentMethod || "");
-                          setPaidAmount(
-                            inv.paymentStatus === "PARTIAL"
-                              ? inv.paidAmount
-                              : "",
-                          );
-                          setTargetInvoiceTotal(Number(inv.totalAmount));
-                        }}
-                        className="text-xs font-medium text-brand-600 hover:text-brand-700"
-                      >
-                        Update payment
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => {
+                            setPaymentTarget(inv.id);
+                            setPaymentStatus(inv.paymentStatus);
+                            setPaymentMethod(inv.paymentMethod || "");
+                            setPaidAmount(
+                              inv.paymentStatus === "PARTIAL"
+                                ? inv.paidAmount
+                                : "",
+                            );
+                            setTargetInvoiceTotal(Number(inv.totalAmount));
+                          }}
+                          className="text-xs font-medium text-brand-600 hover:text-brand-700"
+                        >
+                          Update payment
+                        </button>
+                        {isAdmin && inv.paymentStatus !== "PAID" && (
+                          <button
+                            onClick={() => handleDeleteInvoice(inv.id)}
+                            title="Delete invoice"
+                            className="text-ink-faint hover:text-status-cancelled transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>

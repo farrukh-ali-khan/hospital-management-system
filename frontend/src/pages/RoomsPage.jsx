@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Loader2, BedDouble, LogOut } from "lucide-react";
+import { Plus, Loader2, BedDouble, LogOut, Pencil, Trash2 } from "lucide-react";
 import api, { getErrorMessage } from "../lib/axios";
-import { useAuthStore } from "../store/authStore";
 import Modal from "../components/Modal";
 import FormField from "../components/FormField";
 import SearchSelect from "../components/SearchSelect";
@@ -18,13 +17,11 @@ const fetchPatientOptions = async (query) => {
 };
 
 const RoomsPage = () => {
-  const { user } = useAuthStore();
-  const isAdmin = user.role === "ADMIN";
-
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [showModal, setShowModal] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [roomForm, setRoomForm] = useState({ roomNo: "", type: "" });
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -49,19 +46,46 @@ const RoomsPage = () => {
     fetchRooms();
   }, [fetchRooms]);
 
-  const handleCreateRoom = async (e) => {
+  const openAddModal = () => {
+    setEditingId(null);
+    setRoomForm({ roomNo: "", type: "" });
+    setFormError("");
+    setShowModal(true);
+  };
+
+  const openEditModal = (room) => {
+    setEditingId(room.id);
+    setRoomForm({ roomNo: room.roomNo, type: room.type });
+    setFormError("");
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError("");
     setSubmitting(true);
     try {
-      await api.post("/rooms", roomForm);
+      if (editingId) {
+        await api.patch(`/rooms/${editingId}`, roomForm);
+      } else {
+        await api.post("/rooms", roomForm);
+      }
       setShowModal(false);
-      setRoomForm({ roomNo: "", type: "" });
       fetchRooms();
     } catch (err) {
       setFormError(getErrorMessage(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteRoom = async (id) => {
+    if (!confirm("Delete this room? This cannot be undone.")) return;
+    try {
+      await api.delete(`/rooms/${id}`);
+      fetchRooms();
+    } catch (err) {
+      alert(getErrorMessage(err));
     }
   };
 
@@ -95,15 +119,13 @@ const RoomsPage = () => {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-xl font-semibold text-ink">Rooms</h1>
-        {isAdmin && (
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 transition"
-          >
-            <Plus className="w-4 h-4" />
-            Add room
-          </button>
-        )}
+        <button
+          onClick={openAddModal}
+          className="flex items-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 transition"
+        >
+          <Plus className="w-4 h-4" />
+          Add room
+        </button>
       </div>
 
       {loading && <p className="text-sm text-ink-muted">Loading rooms…</p>}
@@ -130,15 +152,17 @@ const RoomsPage = () => {
                   </p>
                   <p className="text-sm text-ink-muted">{room.type}</p>
                 </div>
-                <span
-                  className={`text-xs font-medium px-2.5 py-1 rounded-full ${
-                    occupied
-                      ? "bg-status-cancelled/10 text-status-cancelled"
-                      : "bg-status-completed/10 text-status-completed"
-                  }`}
-                >
-                  {occupied ? "Occupied" : "Available"}
-                </span>
+                <div className="flex items-start gap-2">
+                  <span
+                    className={`text-xs font-medium px-2.5 py-1 rounded-full ${
+                      occupied
+                        ? "bg-status-cancelled/10 text-status-cancelled"
+                        : "bg-status-completed/10 text-status-completed"
+                    }`}
+                  >
+                    {occupied ? "Occupied" : "Available"}
+                  </span>
+                </div>
               </div>
 
               {occupied && room.patient ? (
@@ -169,19 +193,41 @@ const RoomsPage = () => {
                   Admit patient
                 </button>
               )}
+
+              <div className="flex items-center gap-4 border-t border-ink/5 mt-3 pt-3">
+                <button
+                  onClick={() => openEditModal(room)}
+                  className="flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+                {!occupied && (
+                  <button
+                    onClick={() => handleDeleteRoom(room.id)}
+                    className="flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-status-cancelled"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
       {showModal && (
-        <Modal title="Add room" onClose={() => setShowModal(false)}>
+        <Modal
+          title={editingId ? "Edit room" : "Add room"}
+          onClose={() => setShowModal(false)}
+        >
           {formError && (
             <div className="mb-4 text-sm text-status-cancelled bg-status-cancelled/10 border border-status-cancelled/20 rounded-lg px-3 py-2">
               {formError}
             </div>
           )}
-          <form onSubmit={handleCreateRoom} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <FormField
               label="Room number"
               required
@@ -206,7 +252,7 @@ const RoomsPage = () => {
               className="w-full flex items-center justify-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium py-2.5 transition disabled:opacity-60"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              Add room
+              {editingId ? "Save changes" : "Add room"}
             </button>
           </form>
         </Modal>

@@ -1,27 +1,42 @@
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Search, Trash2, Loader2 } from "lucide-react";
+import { Plus, Search, UserX, Loader2, Pencil } from "lucide-react";
 import api, { getErrorMessage } from "../lib/axios";
 import { useAuthStore } from "../store/authStore";
 import Modal from "../components/Modal";
 import FormField from "../components/FormField";
 
-const emptyForm = {
+const emptyCreateForm = {
   name: "",
   email: "",
   password: "",
   gender: "",
   bloodGroup: "",
 };
+const emptyEditForm = {
+  gender: "",
+  bloodGroup: "",
+  address: "",
+  emergencyContact: "",
+  medicalHistory: "",
+};
 
 const PatientsPage = () => {
   const { user } = useAuthStore();
+  const isStaff = user.role === "ADMIN" || user.role === "RECEPTIONIST";
+
   const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [formError, setFormError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState(emptyCreateForm);
+  const [createError, setCreateError] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState(emptyEditForm);
+  const [editError, setEditError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const fetchPatients = useCallback(async () => {
     setLoading(true);
@@ -42,24 +57,56 @@ const PatientsPage = () => {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    setFormError("");
-    setSubmitting(true);
+    setCreateError("");
+    setCreating(true);
     try {
-      await api.post("/patients", form);
-      setShowModal(false);
-      setForm(emptyForm);
+      await api.post("/patients", createForm);
+      setShowCreateModal(false);
+      setCreateForm(emptyCreateForm);
       fetchPatients();
     } catch (err) {
-      setFormError(getErrorMessage(err));
+      setCreateError(getErrorMessage(err));
     } finally {
-      setSubmitting(false);
+      setCreating(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm("Remove this patient? This cannot be undone.")) return;
+  const openEditModal = (p) => {
+    setEditingId(p.id);
+    setEditForm({
+      gender: p.gender || "",
+      bloodGroup: p.bloodGroup || "",
+      address: p.address || "",
+      emergencyContact: p.emergencyContact || "",
+      medicalHistory: p.medicalHistory || "",
+    });
+    setEditError("");
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    setEditError("");
+    setSaving(true);
     try {
-      await api.delete(`/patients/${id}`);
+      await api.patch(`/patients/${editingId}`, editForm);
+      setEditingId(null);
+      fetchPatients();
+    } catch (err) {
+      setEditError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeactivate = async (id) => {
+    if (
+      !confirm(
+        "Deactivate this patient account? They will no longer be able to log in, but their appointments, bills, and records stay on file.",
+      )
+    )
+      return;
+    try {
+      await api.patch(`/patients/${id}/deactivate`);
       fetchPatients();
     } catch (err) {
       alert(getErrorMessage(err));
@@ -71,7 +118,7 @@ const PatientsPage = () => {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-xl font-semibold text-ink">Patients</h1>
         <button
-          onClick={() => setShowModal(true)}
+          onClick={() => setShowCreateModal(true)}
           className="flex items-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 transition"
         >
           <Plus className="w-4 h-4" />
@@ -97,7 +144,7 @@ const PatientsPage = () => {
               <th className="px-4 py-3 font-medium">Email</th>
               <th className="px-4 py-3 font-medium">Gender</th>
               <th className="px-4 py-3 font-medium">Blood group</th>
-              <th className="px-4 py-3 font-medium w-16"></th>
+              <th className="px-4 py-3 font-medium w-24">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -131,6 +178,11 @@ const PatientsPage = () => {
                 >
                   <td className="px-4 py-3 font-medium text-ink">
                     {p.user.name}
+                    {!p.user.isActive && (
+                      <span className="ml-2 text-xs font-medium text-status-cancelled bg-status-cancelled/10 px-2 py-0.5 rounded-full">
+                        Inactive
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-ink-muted">{p.user.email}</td>
                   <td className="px-4 py-3 text-ink-muted">
@@ -140,13 +192,25 @@ const PatientsPage = () => {
                     {p.bloodGroup || "—"}
                   </td>
                   <td className="px-4 py-3">
-                    {user.role === "ADMIN" && (
-                      <button
-                        onClick={() => handleDelete(p.id)}
-                        className="text-ink-faint hover:text-status-cancelled transition"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    {isStaff && (
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => openEditModal(p)}
+                          title="Edit patient"
+                          className="text-ink-faint hover:text-ink transition"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        {user.role === "ADMIN" && p.user.isActive && (
+                          <button
+                            onClick={() => handleDeactivate(p.id)}
+                            title="Deactivate account"
+                            className="text-ink-faint hover:text-status-cancelled transition"
+                          >
+                            <UserX className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -155,34 +219,41 @@ const PatientsPage = () => {
         </table>
       </div>
 
-      {showModal && (
-        <Modal title="Add patient" onClose={() => setShowModal(false)}>
-          {formError && (
+      {/* Create modal */}
+      {showCreateModal && (
+        <Modal title="Add patient" onClose={() => setShowCreateModal(false)}>
+          {createError && (
             <div className="mb-4 text-sm text-status-cancelled bg-status-cancelled/10 border border-status-cancelled/20 rounded-lg px-3 py-2">
-              {formError}
+              {createError}
             </div>
           )}
           <form onSubmit={handleCreate} className="space-y-4">
             <FormField
               label="Full name"
               required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              value={createForm.name}
+              onChange={(e) =>
+                setCreateForm({ ...createForm, name: e.target.value })
+              }
             />
             <FormField
               label="Email"
               type="email"
               required
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              value={createForm.email}
+              onChange={(e) =>
+                setCreateForm({ ...createForm, email: e.target.value })
+              }
             />
             <FormField
               label="Password"
               type="password"
               required
               placeholder="At least 8 characters, 1 uppercase, 1 number"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              value={createForm.password}
+              onChange={(e) =>
+                setCreateForm({ ...createForm, password: e.target.value })
+              }
             />
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -190,8 +261,10 @@ const PatientsPage = () => {
                   Gender
                 </label>
                 <select
-                  value={form.gender}
-                  onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                  value={createForm.gender}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, gender: e.target.value })
+                  }
                   className="w-full rounded-lg border border-ink/10 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:ring-1 focus:ring-brand-500 outline-none transition"
                 >
                   <option value="">Select</option>
@@ -203,20 +276,98 @@ const PatientsPage = () => {
               <FormField
                 label="Blood group"
                 placeholder="O+"
-                value={form.bloodGroup}
+                value={createForm.bloodGroup}
                 onChange={(e) =>
-                  setForm({ ...form, bloodGroup: e.target.value })
+                  setCreateForm({ ...createForm, bloodGroup: e.target.value })
                 }
               />
             </div>
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={creating}
               className="w-full flex items-center justify-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium py-2.5 transition disabled:opacity-60"
             >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              {creating && <Loader2 className="w-4 h-4 animate-spin" />}
               Add patient
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit modal */}
+      {editingId && (
+        <Modal title="Edit patient" onClose={() => setEditingId(null)}>
+          {editError && (
+            <div className="mb-4 text-sm text-status-cancelled bg-status-cancelled/10 border border-status-cancelled/20 rounded-lg px-3 py-2">
+              {editError}
+            </div>
+          )}
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1.5">
+                  Gender
+                </label>
+                <select
+                  value={editForm.gender}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, gender: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-ink/10 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:ring-1 focus:ring-brand-500 outline-none transition"
+                >
+                  <option value="">Select</option>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <FormField
+                label="Blood group"
+                placeholder="O+"
+                value={editForm.bloodGroup}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, bloodGroup: e.target.value })
+                }
+              />
+            </div>
+            <FormField
+              label="Address"
+              value={editForm.address}
+              onChange={(e) =>
+                setEditForm({ ...editForm, address: e.target.value })
+              }
+            />
+            <FormField
+              label="Emergency contact"
+              placeholder="Name — phone number"
+              value={editForm.emergencyContact}
+              onChange={(e) =>
+                setEditForm({ ...editForm, emergencyContact: e.target.value })
+              }
+            />
+            <div>
+              <label className="block text-sm font-medium text-ink mb-1.5">
+                Medical history
+              </label>
+              <textarea
+                rows={3}
+                value={editForm.medicalHistory}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, medicalHistory: e.target.value })
+                }
+                className="w-full rounded-lg border border-ink/10 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:ring-1 focus:ring-brand-500 outline-none transition resize-none"
+                placeholder="Known allergies, chronic conditions, past surgeries…"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full flex items-center justify-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium py-2.5 transition disabled:opacity-60"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Save changes
             </button>
           </form>
         </Modal>

@@ -7,6 +7,16 @@ const createRoomSchema = z.object({
   }),
 });
 
+const updateRoomSchema = z.object({
+  body: z.object({
+    roomNo: z.string().min(1).max(20).optional(),
+    type: z.string().min(2).max(50).optional(),
+  }),
+  params: z.object({
+    id: z.string().uuid('Invalid room id'),
+  }),
+});
+
 const admitPatientSchema = z.object({
   body: z.object({
     patientId: z.string().uuid('Invalid patient id'),
@@ -22,4 +32,4 @@ const idParamSchema = z.object({
   }),
 });
 
-module.exports = { createRoomSchema, admitPatientSchema, idParamSchema };
+module.exports = { createRoomSchema, updateRoomSchema, admitPatientSchema, idParamSchema };

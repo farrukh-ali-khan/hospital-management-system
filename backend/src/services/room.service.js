@@ -112,4 +112,47 @@ const dischargePatient = async (roomId) => {
   return updated;
 };
 
-module.exports = { createRoom, getAllRooms, getRoomById, admitPatient, dischargePatient };
+const updateRoom = async (id, data) => {
+  await getRoomById(id);
+
+  if (data.roomNo) {
+    const existing = await prisma.room.findUnique({ where: { roomNo: data.roomNo } });
+    if (existing && existing.id !== id) {
+      throw new AppError('A room with this number already exists.', 409, 'ROOM_EXISTS');
+    }
+  }
+
+  const updated = await prisma.room.update({
+    where: { id },
+    data,
+    include: includeRelations,
+  });
+
+  logger.info('Room updated', { roomId: id });
+  return updated;
+};
+
+const deleteRoom = async (id) => {
+  const room = await getRoomById(id);
+
+  if (room.status === 'OCCUPIED') {
+    throw new AppError(
+      'Cannot delete an occupied room. Discharge the patient first.',
+      409,
+      'ROOM_OCCUPIED'
+    );
+  }
+
+  await prisma.room.delete({ where: { id } });
+  logger.info('Room deleted', { roomId: id });
+};
+
+module.exports = {
+  createRoom,
+  getAllRooms,
+  getRoomById,
+  updateRoom,
+  deleteRoom,
+  admitPatient,
+  dischargePatient,
+};

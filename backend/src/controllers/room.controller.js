@@ -27,4 +27,22 @@ const dischargePatient = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, data: room });
 });
 
-module.exports = { createRoom, getAllRooms, getRoomById, admitPatient, dischargePatient };
+const updateRoom = catchAsync(async (req, res) => {
+  const room = await roomService.updateRoom(req.params.id, req.body);
+  res.status(200).json({ success: true, data: room });
+});
+
+const deleteRoom = catchAsync(async (req, res) => {
+  await roomService.deleteRoom(req.params.id);
+  res.status(200).json({ success: true, message: 'Room deleted.' });
+});
+
+module.exports = {
+  createRoom,
+  getAllRooms,
+  getRoomById,
+  updateRoom,
+  deleteRoom,
+  admitPatient,
+  dischargePatient,
+};

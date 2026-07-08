@@ -10,7 +10,7 @@ const {
   idParamSchema,
 } = require('../validators/invoice.validator');
 
-router.use(protect);
+router.use(protect); // all invoice routes require login
 
 router.post(
   '/',
@@ -33,6 +33,13 @@ router.patch(
   restrictTo('ADMIN', 'RECEPTIONIST'),
   validate(updatePaymentSchema),
   invoiceController.updatePaymentStatus
+);
+
+router.delete(
+  '/:id',
+  restrictTo('ADMIN'),
+  validate(idParamSchema),
+  invoiceController.deleteInvoice
 );
 
 module.exports = router;

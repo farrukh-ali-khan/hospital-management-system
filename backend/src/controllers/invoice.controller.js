@@ -49,4 +49,15 @@ const updatePaymentStatus = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, data: invoice });
 });
 
-module.exports = { createInvoice, getAllInvoices, getInvoiceById, updatePaymentStatus };
+const deleteInvoice = catchAsync(async (req, res) => {
+  await invoiceService.deleteInvoice(req.params.id);
+  res.status(200).json({ success: true, message: 'Invoice deleted.' });
+});
+
+module.exports = {
+  createInvoice,
+  getAllInvoices,
+  getInvoiceById,
+  updatePaymentStatus,
+  deleteInvoice,
+};

@@ -130,10 +130,26 @@ const getPatientIdByUserId = async (userId) => {
   return patient?.id || null;
 };
 
+const deleteInvoice = async (id) => {
+  const invoice = await getInvoiceById(id);
+
+  if (invoice.paymentStatus === 'PAID') {
+    throw new AppError(
+      'Cannot delete a paid invoice. Mark it as REFUNDED instead to preserve the financial record.',
+      409,
+      'INVOICE_ALREADY_PAID'
+    );
+  }
+
+  await prisma.invoice.delete({ where: { id } });
+  logger.info('Invoice deleted', { invoiceId: id });
+};
+
 module.exports = {
   createInvoice,
   getAllInvoices,
   getInvoiceById,
   updatePaymentStatus,
+  deleteInvoice,
   getPatientIdByUserId,
 };

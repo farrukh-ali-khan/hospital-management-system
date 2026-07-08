@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DOCTOR
+  RECEPTIONIST
+  PATIENT
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  PARTIAL
+  REFUNDED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  patient   Patient?
+  doctor    Doctor?
+  auditLogs AuditLog[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Patient {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dob              DateTime?
+  gender           String?
+  bloodGroup       String?
+  address          String?
+  emergencyContact String?
+  medicalHistory   String?
+  createdAt        DateTime @default(now())
+
+  appointments   Appointment[]
+  medicalRecords MedicalRecord[]
+  invoices       Invoice[]
+  rooms          Room[]
+
+  @@map("patients")
+}
+
+model Doctor {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization    String
+  qualification     String?
+  experienceYears   Int?
+  consultationFee   Decimal  @default(0)
+  departmentId      String?
+  department        Department? @relation(fields: [departmentId], references: [id])
+  // Array of { day: 'MON'|'TUE'|...'SUN', start: 'HH:MM', end: 'HH:MM' }
+  // e.g. [{ "day": "MON", "start": "09:00", "end": "17:00" }]
+  availability      Json?
+  createdAt         DateTime @default(now())
+
+  appointments   Appointment[]
+  medicalRecords MedicalRecord[]
+
+  @@map("doctors")
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  doctors     Doctor[]
+
+  @@map("departments")
+}
+
+enum PaymentPreference {
+  PAY_NOW
+  PAY_LATER
+}
+
+model Appointment {
+  id                String            @id @default(uuid())
+  patientId         String
+  patient           Patient           @relation(fields: [patientId], references: [id])
+  doctorId          String
+  doctor            Doctor            @relation(fields: [doctorId], references: [id])
+  date              DateTime
+  status            AppointmentStatus @default(PENDING)
+  reason            String?
+  // Position in that doctor's queue for that calendar day (1, 2, 3...)
+  tokenNumber       Int?
+  paymentPreference PaymentPreference @default(PAY_LATER)
+  createdAt         DateTime          @default(now())
+
+  medicalRecord MedicalRecord?
+  invoice       Invoice?
+
+  @@index([doctorId, date])
+  @@map("appointments")
+}
+
+model MedicalRecord {
+  id            String       @id @default(uuid())
+  patientId     String
+  patient       Patient      @relation(fields: [patientId], references: [id])
+  doctorId      String
+  doctor        Doctor       @relation(fields: [doctorId], references: [id])
+  appointmentId String?      @unique
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  diagnosis     String
+  prescription  String?
+  notes         String?
+  createdAt     DateTime     @default(now())
+
+  @@map("medical_records")
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  patientId     String
+  patient       Patient       @relation(fields: [patientId], references: [id])
+  appointmentId String?       @unique
+  appointment   Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  items         Json
+  totalAmount   Decimal
+  paidAmount    Decimal       @default(0)
+  paymentStatus PaymentStatus @default(UNPAID)
+  paymentMethod String?
+  createdAt     DateTime      @default(now())
+
+  @@map("invoices")
+}
+
+model Medicine {
+  id          String   @id @default(uuid())
+  name        String
+  stockQty    Int      @default(0)
+  price       Decimal
+  expiryDate  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("medicines")
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+model Room {
+  id        String     @id @default(uuid())
+  roomNo    String     @unique
+  type      String
+  status    RoomStatus @default(AVAILABLE)
+  patientId String?
+  patient   Patient?   @relation(fields: [patientId], references: [id])
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("rooms")
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message    String
+  type       String   @default("GENERAL")
+  readStatus Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+}

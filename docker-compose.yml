@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: hms_postgres
+    restart: "no"
+    environment:
+      POSTGRES_USER: hms_user
+      POSTGRES_PASSWORD: hms_password
+      POSTGRES_DB: hms_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - hms_postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: hms_redis
+    restart: "no"
+    ports:
+      - "6379:6379"
+
+volumes:
+  hms_postgres_data:
